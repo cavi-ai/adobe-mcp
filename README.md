@@ -5,19 +5,22 @@ Animator and Dimension. Each server edits owned copies of documents inside one
 workspace, records every native operation before it runs, and reports an uncertain
 outcome as unknown instead of retrying it.
 
-| Command | Server name | Applications |
-|---|---|---|
-| `cavi-adobe-authoring-mcp` | `cavi-adobe-authoring` | Photoshop, Illustrator, After Effects (`aerender`), FFmpeg review movies |
-| `cavi-animate-mcp` | `cavi-animate-authoring` | Animate |
-| `cavi-character-animator-mcp` | `cavi-character-animator-mcp` | Character Animator |
-| `cavi-dimension-mcp` | `cavi-adobe-dimension` | Dimension |
+[Start with one Photoshop working copy](#first-task-inspect-a-photoshop-working-copy),
+or choose the server for your application below. Requires macOS and your own
+installed, licensed Adobe application.
+
+- **Photoshop, Illustrator, After Effects and FFmpeg review movies:**
+  `cavi-adobe-authoring-mcp`.
+- **Animate:** `cavi-animate-mcp`.
+- **Character Animator:** `cavi-character-animator-mcp`.
+- **Dimension:** `cavi-dimension-mcp`.
 
 Startup and tool discovery never launch an application. A tool reaches an application
 only when it is called, and only an application that is already installed and licensed.
 
 ## Requirements
 
-- macOS, Python 3.15+ and [uv](https://docs.astral.sh/uv/).
+- macOS and [uv](https://docs.astral.sh/uv/). The [published 0.3.0 package](https://pypi.org/project/cavi-adobe-mcp/0.3.0/) requires Python 3.11+; the current source checkout requires Python 3.15+. These source docs may describe newer behavior.
 - The Adobe applications you use, installed and signed in. No license or account is
   supplied by these servers.
 - Automation access for the MCP host to control the application (Photoshop,
@@ -45,6 +48,31 @@ Register the servers you need in your MCP client and set the workspace:
   }
 }
 ```
+
+## First task: inspect a Photoshop working copy
+
+Use the `adobe-authoring` server above with your already running, licensed
+Photoshop. Put a PSD you own at `input.psd` inside the configured workspace and
+create a `copies` directory. Choose a destination that does not exist.
+
+Call these MCP tools in order:
+
+1. `adobe_status` with `{"application":"photoshop"}`. Check the reported app,
+   version and `running` value. Status inspects installation and process state;
+   it does not launch Photoshop or prove that a document is usable.
+2. `adobe_open_copy` with
+   `{"application":"photoshop","source":"input.psd","destination":"copies/review.psd"}`.
+   Keep the returned `session_id` and document identity.
+3. `adobe_inspect` with
+   `{"application":"photoshop","session_id":"<returned-session-id>"}`.
+   Check the actual document and layer identities before choosing an edit.
+4. When finished, call `adobe_close_copy` with the same `application` and
+   `session_id` to save and close only that owned copy.
+
+The result to check is an owned PSD copy with an inspectable document, while
+the source PSD remains the input. Verify the returned copy in Photoshop
+before editing. If an operation is `unknown`, inspect the application and
+journal before another mutation.
 
 ## Configuration
 
@@ -146,6 +174,13 @@ and uploaded by CI. Set `MCPEVAL_EXECUTABLE` to use a separately built evaluator
 downloads the native release named in its distribution manifest; following
 wrapper `main` alone does not build unreleased evaluator changes. These gates
 do not open Adobe apps or establish installed application readiness.
+
+## Help and contributions
+
+Report a reproducible problem in [Issues](https://github.com/cavi-ai/adobe-mcp/issues)
+with the package version, application version, tool, error and expected result.
+Keep document contents, private paths and ownership journals out of public reports.
+For changes, include the relevant development checks below your description.
 
 ## License
 
