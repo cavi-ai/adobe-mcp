@@ -67,7 +67,8 @@ Call these MCP tools in order:
    `{"application":"photoshop","session_id":"<returned-session-id>"}`.
    Check the actual document and layer identities before choosing an edit.
 4. When finished, call `adobe_close_copy` with the same `application` and
-   `session_id` to save and close only that owned copy.
+   `session_id` to close only that owned copy. Closing does not save
+   undispatched changes.
 
 The result to check is an owned PSD copy with an inspectable document, while
 the source PSD remains the input. Verify the returned copy in Photoshop
