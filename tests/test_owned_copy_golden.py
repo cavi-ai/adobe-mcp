@@ -21,8 +21,10 @@ def make(app, root):
 def shape(value, root):
     """Replace run-specific paths, tokens and digests; keep keys, order, types and constants."""
     if isinstance(value, dict):
-        return {key: "<int>" if key in ("device", "inode") else shape(child, root)
-                for key, child in value.items()}
+        # A receipt embeds absolute paths, so its size follows the root's length.
+        receipt = str(value.get("path", "")).endswith(".receipt.json")
+        return {key: "<int>" if key in ("device", "inode") or (receipt and key == "bytes")
+                else shape(child, root) for key, child in value.items()}
     if isinstance(value, list):
         return [shape(child, root) for child in value]
     if isinstance(value, str):
