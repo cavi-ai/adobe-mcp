@@ -39,10 +39,9 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/cavi-ai/adobe-mcp#readme"
-Repository = "https://github.com/cavi-ai/adobe-mcp"
-Issues = "https://github.com/cavi-ai/adobe-mcp/issues"
-Changelog = "https://github.com/cavi-ai/adobe-mcp/blob/main/CHANGELOG.md"
+Homepage = "https://cavi-ai.xyz/products/adobe-mcp/"
+Documentation = "https://cavi-ai.xyz/docs/adobe-mcp/"
+Issues = "https://cavi-ai.xyz/about/"
 
 [project.scripts]
 cavi-photoshop-mcp = "cavi_adobe_mcp.photoshop.server:main"
