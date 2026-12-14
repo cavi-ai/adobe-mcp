@@ -57,25 +57,28 @@ jobs:
   publish-pypi:
     name: publish to PyPI
     needs: build
-    # Publishing needs a PyPI credential this host does not hold yet.
-    if: vars.RELEASE_AUTOMATION == 'true'
     runs-on: linux-x64
     timeout-minutes: 10
-    # The PyPI trusted publisher is cavi-ai / adobe-mcp, workflow release.yml, environment pypi.
-    environment:
-      name: pypi
-      url: https://pypi.org/project/cavi-adobe-mcp/
     permissions:
       contents: read
-      id-token: write # OIDC trusted publishing
     steps:
       - uses: forgejo/download-artifact@1314311ddb542af343a82d478ac786ceada4143a # v5
         with:
           name: dist
           path: dist
-      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          packages-dir: dist/
+          enable-cache: false
+      - name: Upload to PyPI
+        env:
+          UV_PUBLISH_TOKEN: ${{ secrets.PYPI_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${UV_PUBLISH_TOKEN:-}" ]]; then
+            echo "::error::PYPI_TOKEN is required"
+            exit 1
+          fi
+          uv publish --trusted-publishing never dist/*
 
   github-release:
     name: create the GitHub Release
