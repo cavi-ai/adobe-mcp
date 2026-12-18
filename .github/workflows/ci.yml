@@ -3,9 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: [".github/**", ".forgejo/**", "docs/**", "**/*.md"]
   pull_request:
-    paths-ignore: ["docs/**", "**/*.md"]
   workflow_dispatch:
 
 permissions: {}
@@ -15,11 +13,32 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
-    # A push to main was checked on its pull request.
-    if: github.event_name != 'push'
-    # The package is macOS-only and builds Swift helpers.
-    runs-on: macos-arm64
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # tags give the documented release
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.15"
+      - run: uv sync --locked --dev
+      - run: uv run --locked ruff check .
+      - name: Build and verify the documentation
+        if: hashFiles('scripts/docs/build.py') != ''
+        run: |
+          uv run --locked python -m scripts.docs.build
+          uv run --locked python -m scripts.docs.verify
+
+  unit:
+    name: unit
+    # The package is macOS-only and builds Swift helpers; the macOS 15 image's Swift compiler crashes on them.
+    runs-on: macos-26-intel
     timeout-minutes: 20
     permissions:
       contents: read
@@ -27,19 +46,61 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           python-version: "3.15"
-          enable-cache: true
       - run: uv sync --locked --dev
-      - run: uv run --locked ruff check .
       - run: uv run --locked python -m unittest discover -s tests
 
+  evals:
+    name: evals
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.15"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - run: uv sync --locked --dev
+      - name: Build MCP Eval from main
+        run: |
+          cargo install --locked --git https://github.com/cavi-ai/mcp-eval --branch main \
+            --root "$RUNNER_TEMP/mcp-eval" mcpeval
+          echo "MCPEVAL_EXECUTABLE=$RUNNER_TEMP/mcp-eval/bin/mcpeval" >> "$GITHUB_ENV"
+          python3 - "$RUNNER_TEMP/mcp-eval/.crates2.json" >> "$GITHUB_ENV" <<'PYTHON'
+          import json
+          import re
+          import sys
+          with open(sys.argv[1]) as stream:
+              installed = json.load(stream)["installs"]
+          source = next(key for key in installed if key.startswith("mcpeval "))
+          revision = source.rsplit("#", 1)[1].removesuffix(")")
+          assert re.fullmatch("[0-9a-f]{40}", revision), source
+          print(f"MCPEVAL_SOURCE_REVISION={revision}")
+          PYTHON
+          mkdir -p .tmp/evals/evaluator
+          cp "$RUNNER_TEMP/mcp-eval/.crates2.json" .tmp/evals/evaluator/cargo-install.json
+      - run: npm run eval
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mcp-eval-reports
+          path: .tmp/evals/*/*.json
+          if-no-files-found: error
+
   pin-consumers:
-    # Called jobs see github.event_name as workflow_call, so only the ref selects main.
-    if: github.ref == 'refs/heads/main'
+    # A green main moves the server pins in each consumer, checks it and merges the pin.
+    needs: [lint, unit, evals]
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     uses: cavi-ai/mcp-core/.github/workflows/pin-consumers.yml@main
     with:
       consumers: '["game-art-pipeline", "cartoon-pipeline"]'
     secrets:
-      token: ${{ secrets.CONSUMER_DISPATCH_TOKEN }}
+      token: ${{ secrets.CAVI_DISPATCH_TOKEN }}
