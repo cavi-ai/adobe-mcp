@@ -2,7 +2,7 @@
 
 Tools return structured content that matches the tool's output schema. A failed call is a tool error. The error
 shape is described in the [MCP Core
-contract](https://git.cavi-ai.xyz/cavi-ai/mcp-core/src/branch/main/docs/mcp-core/source/pages/reference/results-and-errors.md).
+contract](https://github.com/cavi-ai/mcp-core/blob/main/docs/mcp-core/source/pages/reference/results-and-errors.md).
 This page lists what these servers return.
 
 ## Photoshop and Illustrator results
