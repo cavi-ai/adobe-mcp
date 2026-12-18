@@ -2,7 +2,7 @@
 
 ## Keep the magic editable.
 
-![A paper theatre with a fox arranging a whale and stars](https://raw.githubusercontent.com/cavi-ai/adobe-mcp/main/media/adobe-mcp-hero.png)
+![A paper theatre with a fox arranging a whale and stars](https://cavi-ai.xyz/docs-assets/adobe-mcp/8f15764d07de378f274e8f8135fbdc855d847074/media/adobe-mcp-hero.png)
 
 [![PyPI weekly downloads](https://img.shields.io/pypi/dw/cavi-adobe-mcp?label=PyPI%20downloads%2Fweek)](https://pypi.org/project/cavi-adobe-mcp/)
 
@@ -25,10 +25,10 @@ Each larger application has its own package. Install the ones you use.
 | Applications | Package | Install |
 |---|---|---|
 | Photoshop, Illustrator, Animate, Dimension | Cavi Adobe MCP (this repository) | `uv tool install cavi-adobe-mcp` |
-| Character Animator | [Cavi Character Animator MCP](https://github.com/cavi-ai/character-animator-mcp) | `uv tool install cavi-character-animator-mcp` |
-| After Effects | [Cavi After Effects MCP](https://github.com/cavi-ai/after-effects-mcp) | `uv tool install cavi-after-effects-mcp` |
-| Premiere Pro | [Cavi Premiere MCP](https://github.com/cavi-ai/premiere-mcp) | `uv tool install cavi-premiere-mcp` |
-| Substance 3D Painter, Designer, Sampler | [Cavi Substance MCP](https://github.com/cavi-ai/substance-mcp) | `uv tool install cavi-substance-mcp` |
+| Character Animator | [Cavi Character Animator MCP](https://cavi-ai.xyz/products/character-animator-mcp/) | `uv tool install cavi-character-animator-mcp` |
+| After Effects | [Cavi After Effects MCP](https://cavi-ai.xyz/products/after-effects-mcp/) | `uv tool install cavi-after-effects-mcp` |
+| Premiere Pro | [Cavi Premiere MCP](https://cavi-ai.xyz/products/premiere-mcp/) | `uv tool install cavi-premiere-mcp` |
+| Substance 3D Painter, Designer, Sampler | [Cavi Substance MCP](https://cavi-ai.xyz/products/substance-mcp/) | `uv tool install cavi-substance-mcp` |
 
 ## Requirements
 

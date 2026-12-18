@@ -179,7 +179,7 @@
   "receipt": {
    "path": "<root>/out.png.receipt.json",
    "sha256": "<sha256>",
-   "bytes": 1290,
+   "bytes": "<int>",
    "relative_path": "out.png.receipt.json"
   }
  },
