@@ -4,7 +4,7 @@ This documentation is for `cavi-adobe-mcp` {{PRODUCT_VERSION}}, released as `{{R
 `{{RELEASE_COMMIT}}`.
 
 Versions come from git tags. Every change is recorded in the repository
-[CHANGELOG.md](https://git.cavi-ai.xyz/cavi-ai/adobe-mcp/src/branch/main/CHANGELOG.md).
+[CHANGELOG.md](https://github.com/cavi-ai/adobe-mcp/blob/main/CHANGELOG.md).
 
 ## Requirements
 

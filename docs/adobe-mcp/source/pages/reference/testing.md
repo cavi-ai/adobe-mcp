@@ -41,7 +41,7 @@ npm run eval
 ```
 
 `npm run eval` runs `evals/run.py`, which starts each server over stdio and runs the [MCP
-Eval](https://git.cavi-ai.xyz/cavi-ai/mcp-eval) probes. `MCPEVAL_EXECUTABLE` selects another `mcpeval` binary. The reports go
+Eval](https://github.com/cavi-ai/mcp-eval) probes. `MCPEVAL_EXECUTABLE` selects another `mcpeval` binary. The reports go
 to `.tmp/evals/<run>/`.
 
 | Server | Protocol manifest limits |
