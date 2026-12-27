@@ -79,13 +79,3 @@ jobs:
           name: mcp-eval-reports
           path: .tmp/evals/*/*.json
           if-no-files-found: error
-
-  pin-consumers:
-    # A green main moves the server pins in each consumer, checks it and merges the pin.
-    needs: [unit, evals]
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    uses: cavi-ai/mcp-core/.github/workflows/pin-consumers.yml@main
-    with:
-      consumers: '["game-art-pipeline", "cartoon-pipeline"]'
-    secrets:
-      token: ${{ secrets.CAVI_DISPATCH_TOKEN }}
