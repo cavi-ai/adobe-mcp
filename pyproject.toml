@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "cavi-adobe-mcp"
 dynamic = ["version"]
-description = "MCP servers for Adobe Photoshop, Illustrator, After Effects, Animate, Character Animator and Dimension"
+description = "MCP servers for Adobe Photoshop, Illustrator, Animate and Dimension"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -16,9 +16,7 @@ keywords = [
     "mcp-server",
     "photoshop",
     "illustrator",
-    "after-effects",
     "animate",
-    "character-animator",
     "dimension",
     "game-art",
 ]
@@ -34,23 +32,22 @@ classifiers = [
 requires-python = ">=3.15"
 dependencies = [
     "anyio>=4.5,<5",
-    "cavi-mcp-core>=0.1.1,<0.2",
+    "cavi-mcp-core[media]>=0.1.8,<0.2",
     "mcp>=2.3,<3",
     "pillow>=13.0,<14",
     "pydantic>=2.11,<3",
 ]
 
 [project.urls]
-Homepage = "https://github.com/cavi-ai/adobe-mcp#readme"
-Repository = "https://github.com/cavi-ai/adobe-mcp"
-Issues = "https://github.com/cavi-ai/adobe-mcp/issues"
-Changelog = "https://github.com/cavi-ai/adobe-mcp/blob/main/CHANGELOG.md"
+Homepage = "https://cavi-ai.xyz/products/adobe-mcp/"
+Documentation = "https://cavi-ai.xyz/docs/adobe-mcp/"
+Issues = "https://cavi-ai.xyz/about/"
 
 [project.scripts]
-cavi-adobe-authoring-mcp = "cavi_adobe_mcp.authoring_server:main"
-cavi-animate-mcp = "cavi_adobe_mcp.animate_server:main"
-cavi-character-animator-mcp = "cavi_adobe_mcp.character_animator_server:main"
-cavi-dimension-mcp = "cavi_adobe_mcp.dimension_server:main"
+cavi-photoshop-mcp = "cavi_adobe_mcp.photoshop.server:main"
+cavi-illustrator-mcp = "cavi_adobe_mcp.illustrator.server:main"
+cavi-animate-mcp = "cavi_adobe_mcp.animate.server:main"
+cavi-dimension-mcp = "cavi_adobe_mcp.dimension.server:main"
 
 [dependency-groups]
 dev = ["numpy>=2.0,<3", "pypng>=0.20220715.0,<1", "ruff>=0.14,<1"]
@@ -63,7 +60,7 @@ source = "vcs"
 packages = ["src/cavi_adobe_mcp"]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/evals", "/package.json", "/README.md", "/LICENSE", "/CHANGELOG.md", "/pyproject.toml"]
+include = ["/src", "/tests", "/evals", "/docs", "/scripts", "/package.json", "/README.md", "/LICENSE", "/CHANGELOG.md", "/pyproject.toml"]
 
 [tool.ruff]
 line-length = 100

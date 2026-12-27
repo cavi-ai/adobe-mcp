@@ -4,7 +4,6 @@ import json
 import os
 import plistlib
 import re
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -12,11 +11,12 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import unquote, urlparse
 
+from cavi_mcp_core import proc
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from PIL import Image
 
-from cavi_adobe_mcp.animate_authoring import (
+from cavi_adobe_mcp.animate.bridge import (
     APP_ID,
     AnimateAuthoring,
     AnimateRejected,
@@ -252,16 +252,16 @@ class AnimateProtocolTests(unittest.IsolatedAsyncioTestCase):
             workspace.mkdir()
             data.mkdir()
             parameters = StdioServerParameters(command=sys.executable,
-                args=["-m", "cavi_adobe_mcp.animate_server"],
-                env={**os.environ, "CAVI_ADOBE_DATA": str(data),
-                     "CAVI_ADOBE_WORKSPACE": str(workspace)})
+                args=["-m", "cavi_adobe_mcp.animate.server"],
+                env={**os.environ, "CAVI_ADOBE_WORKSPACE": str(workspace)})
             async with stdio_client(parameters) as (reader, writer), ClientSession(reader, writer) as client:
                 initialized = await client.initialize()
                 self.assertEqual(initialized.server_info.name, "cavi-animate-authoring")
                 tools = {tool.name: tool for tool in (await client.list_tools()).tools}
                 self.assertEqual(set(tools), {"animate_status", "animate_inspect", "animate_open_copy",
                                               "animate_create_from_png",
-                                              "animate_set_stage_size_from_source", "animate_export_frames", "animate_edit_timeline", "animate_close_copy", "animate_operation_control"})
+                                              "animate_set_stage_size_from_source", "animate_export_frames", "animate_edit_timeline", "animate_close_copy", "animate_operation_control",
+                                              "media_review_movie"})
                 for tool in tools.values():
                     self.assertTrue(tool.output_schema["required"], tool.name)
                 self.assertFalse((workspace / ".animate-authoring").exists())
@@ -304,7 +304,7 @@ class AnimateTransportTests(unittest.TestCase):
         state = {"running": True, "process": {"pid": 123}}
         observed = {}
 
-        def launch(argv, **_kwargs):
+        def launch(argv, *_args, **_kwargs):
             observed["open_calls"] = observed.get("open_calls", 0) + 1
             observed["argv"] = argv
             self.assertEqual(Path(argv[-1]).name, "animate-" + request["operation_id"] + ".jsfl")
@@ -312,7 +312,7 @@ class AnimateTransportTests(unittest.TestCase):
             literals = re.findall(r'"(?:\\.|[^"\\])*"', launcher)
             driver_uri, entry, request_uri, response_uri, cancel_uri = map(json.loads, literals)
             self.assertEqual(entry, "caviDispatch")
-            self.assertEqual(driver_uri, Path(__import__("cavi_adobe_mcp.animate_authoring", fromlist=["DRIVER"]).DRIVER).as_uri())
+            self.assertEqual(driver_uri, Path(__import__("cavi_adobe_mcp.animate.bridge",fromlist=["DRIVER"]).DRIVER).as_uri())
             request_path = self.local(request_uri)
             observed["request"] = json.loads(request_path.read_text())
             self.assertEqual(observed["request"]["volume_name"], "Macintosh HD")
@@ -322,13 +322,13 @@ class AnimateTransportTests(unittest.TestCase):
             response_path.write_text(json.dumps({"version": 1, "operation_id": request["operation_id"],
                                                  "ok": True, "result": {"status": "synthetic"}}))
             self.assertFalse(self.local(cancel_uri).exists())
-            return subprocess.CompletedProcess(argv, 0, "", "")
+            return proc.Result(0, "", "")
 
         self.authoring.dispatcher = None
         self.authoring.app_path = self.fake_app()
         self.authoring.store.mkdir(mode=0o700)
-        with patch("cavi_adobe_mcp.animate_authoring.sys.platform", "darwin"), \
-                patch("cavi_adobe_mcp.animate_authoring.subprocess.run", side_effect=launch), \
+        with patch("cavi_adobe_mcp.animate.bridge.sys.platform", "darwin"), \
+                patch("cavi_adobe_mcp.animate.bridge.proc.run_sync", side_effect=launch), \
                 patch.object(self.authoring, "status", return_value=state), \
                 patch.object(self.authoring, "_root_volume_name", return_value="Macintosh HD"):
             response = self.authoring._native(request)
@@ -345,13 +345,13 @@ class AnimateTransportTests(unittest.TestCase):
                    "expected_process": state["process"]}
         observed = {}
 
-        def launch(argv, **_kwargs):
+        def launch(argv, *_args, **_kwargs):
             launcher_path = Path(argv[-1])
             self.assertEqual(launcher_path.name, f"animate-{operation_id}.jsfl")
             literals = re.findall(r'"(?:\\.|[^"\\])*"', launcher_path.read_text())
             _, _, _, response_uri, _ = map(json.loads, literals)
             observed["response"] = self.local(response_uri)
-            return subprocess.CompletedProcess(argv, 0, "", "")
+            return proc.Result(0, "", "")
 
         def handle(process, observed_operation_id, launcher):
             self.assertEqual(process, state["process"])
@@ -365,8 +365,8 @@ class AnimateTransportTests(unittest.TestCase):
         self.authoring.dispatcher = None
         self.authoring.app_path = self.fake_app()
         self.authoring.store.mkdir(mode=0o700)
-        with patch("cavi_adobe_mcp.animate_authoring.sys.platform", "darwin"), \
-                patch("cavi_adobe_mcp.animate_authoring.subprocess.run", side_effect=launch), \
+        with patch("cavi_adobe_mcp.animate.bridge.sys.platform", "darwin"), \
+                patch("cavi_adobe_mcp.animate.bridge.proc.run_sync", side_effect=launch), \
                 patch.object(self.authoring, "status", return_value=state), \
                 patch.object(self.authoring, "_root_volume_name", return_value="Macintosh HD"), \
                 patch.object(self.authoring, "_handle_jsfl_prompt", side_effect=handle):
@@ -374,6 +374,47 @@ class AnimateTransportTests(unittest.TestCase):
 
         self.assertEqual(response["operation_id"], operation_id)
         self.assertEqual(observed["calls"], 1)
+
+    def test_native_receipt_is_validated_after_prompt_handler_timeout(self):
+        state = {"running": True, "process": {"pid": 123, "started": "fixture"}}
+        self.authoring.dispatcher = None
+        self.authoring.app_path = self.fake_app()
+        self.authoring.store.mkdir(mode=0o700)
+        for index, (receipt_id, helper_failure, expected) in enumerate((
+            ("match", "timeout", "success"),
+            ("foreign", "timeout", "receipt identity"),
+            ("missing", "timeout", "timed out"),
+            ("match", "authentication", "authentication"),
+        )):
+            with self.subTest(receipt_id=receipt_id, helper_failure=helper_failure):
+                operation_id = str(index) * 32
+                response = self.authoring.store / ("dispatch-" + operation_id) / "response.json"
+
+                def handle(*_args, response=response, operation_id=operation_id,
+                           receipt_id=receipt_id, helper_failure=helper_failure):
+                    if receipt_id != "missing":
+                        response.write_text(json.dumps({"version": 1,
+                            "operation_id": operation_id if receipt_id == "match" else "f" * 32,
+                            "ok": True, "result": {"documents": []}}))
+                    if helper_failure == "timeout":
+                        try:
+                            raise TimeoutError("native-helper exceeded 5 s and was killed")
+                        except TimeoutError as exc:
+                            raise AnimateUnknown("chooser handler timed out") from exc
+                    raise AnimateUnknown("authentication prompt was refused")
+
+                with patch("cavi_adobe_mcp.animate.bridge.sys.platform", "darwin"), \
+                        patch("cavi_adobe_mcp.animate.bridge.proc.run_sync",
+                              return_value=proc.Result(0, "", "")), \
+                        patch.object(self.authoring, "status", return_value=state), \
+                        patch.object(self.authoring, "_root_volume_name", return_value="Macintosh HD"), \
+                        patch.object(self.authoring, "_handle_jsfl_prompt", side_effect=handle):
+                    request = {"version": 1, "operation": "inspect", "operation_id": operation_id}
+                    if expected == "success":
+                        self.assertEqual(self.authoring._native(request)["result"], {"documents": []})
+                    else:
+                        with self.assertRaisesRegex(AnimateUnknown, expected):
+                            self.authoring._native(request)
 
 
 if __name__ == "__main__":

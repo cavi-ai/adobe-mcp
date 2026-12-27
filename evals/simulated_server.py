@@ -10,20 +10,18 @@ from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
-from cavi_adobe_mcp import (
-    adobe_authoring,
-    animate_authoring,
-    animate_server,
-    authoring_server,
-    character_animator_server,
-    character_bridge,
-    dimension_authoring,
-    dimension_server,
-)
-from cavi_adobe_mcp.character_animator import CharacterAnimator
+import cavi_adobe_mcp.animate.bridge
+import cavi_adobe_mcp.animate.server
+import cavi_adobe_mcp.core.extendscript
+import cavi_adobe_mcp.dimension.bridge
+import cavi_adobe_mcp.dimension.server
+import cavi_adobe_mcp.illustrator.bridge
+import cavi_adobe_mcp.illustrator.server
+import cavi_adobe_mcp.photoshop.bridge
+import cavi_adobe_mcp.photoshop.server
 
 
-class SimulatedAdobe(adobe_authoring.AdobeAuthoring):
+class SimulatedTransport:
     def status(self):
         return {"app": self.app, "application": "/simulated/Adobe.app", "version": "simulated",
                 "running": True, "process": {"pid": 123, "started": "simulated"},
@@ -36,11 +34,21 @@ class SimulatedAdobe(adobe_authoring.AdobeAuthoring):
 
     def _native(self, request, state, directory):
         if request["action"] != "inspect":
-            raise adobe_authoring.AdobeCommandRejected("Unsupported simulated native operation")
+            raise cavi_adobe_mcp.core.extendscript.AdobeCommandRejected(
+                "Unsupported simulated native operation")
         return {"documents": []}
 
 
-class SimulatedAnimate(animate_authoring.AnimateAuthoring):
+class SimulatedPhotoshop(SimulatedTransport, cavi_adobe_mcp.photoshop.bridge.PhotoshopAuthoring):
+    pass
+
+
+class SimulatedIllustrator(SimulatedTransport,
+                           cavi_adobe_mcp.illustrator.bridge.IllustratorAuthoring):
+    pass
+
+
+class SimulatedAnimate(cavi_adobe_mcp.animate.bridge.AnimateAuthoring):
     def __init__(self, workspace):
         super().__init__(workspace, dispatcher=self.dispatch)
 
@@ -51,60 +59,48 @@ class SimulatedAnimate(animate_authoring.AnimateAuthoring):
     @staticmethod
     def dispatch(request, state):
         if request["operation"] != "inspect":
-            raise animate_authoring.AnimateRejected("Unsupported simulated native operation")
+            raise cavi_adobe_mcp.animate.bridge.AnimateRejected(
+                "Unsupported simulated native operation")
         return {"version": 1, "operation_id": request["operation_id"], "ok": True,
                 "result": {"documents": []}}
-
-
-class SimulatedCharacterBridge:
-    def __init__(self, directory=None):
-        pass
-
-    def call(self, operation, parameters=None, expected=None, cancelled=None):
-        if operation not in {"status", "inspect"}:
-            raise character_bridge.CharacterRejected("Unsupported simulated native operation")
-        return {"version": 1, "ok": True, "operation": operation,
-                "state": {"bundle_id": character_bridge.BUNDLE_ID,
-                          "pid": 125, "launch_time": 1.0, "project_roots": [],
-                          "fingerprint": "simulated", "windows": [],
-                          "accessibility_trusted": True}}
 
 
 class SimulatedDimensionBridge:
     def call(self, operation):
         if operation not in {"status", "inspect"}:
-            raise dimension_authoring.DimensionRejected("Unsupported simulated native operation")
+            raise cavi_adobe_mcp.dimension.bridge.DimensionRejected(
+                "Unsupported simulated native operation")
         return {"running": True, "windows": [], "authentication_or_permission_prompt": False,
                 "process_identity": {"facts": {"pid": 126}, "sha256": "a" * 64}}
 
     def render_start(self, parameters, expected_process_identity):
-        raise dimension_authoring.DimensionRejected("Unsupported simulated native operation")
+        raise cavi_adobe_mcp.dimension.bridge.DimensionRejected(
+            "Unsupported simulated native operation")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("server", choices=("authoring", "animate", "character_animator", "dimension"))
+    parser.add_argument("server", choices=("photoshop", "illustrator", "animate", "dimension"))
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="adobe-eval-simulated-") as directory:
         root = Path(directory)
-        if args.server == "authoring":
-            with patch.object(authoring_server, "app", side_effect=lambda app: SimulatedAdobe(root, app)):
-                authoring_server.main()
+        if args.server == "photoshop":
+            with patch.object(cavi_adobe_mcp.photoshop.server, "host",
+                              side_effect=lambda timeout=45: SimulatedPhotoshop(root, timeout=timeout)):
+                cavi_adobe_mcp.photoshop.server.main()
+        elif args.server == "illustrator":
+            with patch.object(cavi_adobe_mcp.illustrator.server, "host",
+                              side_effect=lambda: SimulatedIllustrator(root)):
+                cavi_adobe_mcp.illustrator.server.main()
         elif args.server == "animate":
             host = SimulatedAnimate(root)
-            with patch.object(animate_server, "host", return_value=host):
-                animate_server.main()
-        elif args.server == "character_animator":
-            host = CharacterAnimator(root, root / "data", bridge=SimulatedCharacterBridge())
-            with (patch.object(character_animator_server, "client", return_value=host),
-                  patch.object(character_animator_server, "NativeBridge", SimulatedCharacterBridge),
-                  patch.object(character_animator_server, "data_dir", return_value=root / "data")):
-                character_animator_server.main()
+            with patch.object(cavi_adobe_mcp.animate.server, "host", return_value=host):
+                cavi_adobe_mcp.animate.server.main()
         else:
-            host = dimension_authoring.DimensionAuthoring(root)
+            host = cavi_adobe_mcp.dimension.bridge.DimensionAuthoring(root)
             host.bridge = SimulatedDimensionBridge()
-            with patch.object(dimension_server, "host", return_value=host):
-                dimension_server.main()
+            with patch.object(cavi_adobe_mcp.dimension.server, "host", return_value=host):
+                cavi_adobe_mcp.dimension.server.main()
 
 
 if __name__ == "__main__":
