@@ -1,0 +1,90 @@
+name: pin-core
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: cavi-mcp-core version to lock; the newest when empty
+        required: false
+  repository_dispatch:
+    types: [core-released]
+
+permissions: {}
+
+concurrency:
+  group: pin-core
+  cancel-in-progress: false
+
+jobs:
+  pin:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the pin branch
+      pull-requests: write # open the pin pull request
+      actions: write # start CI on the pin branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.15"
+      - id: sync
+        env:
+          VERSION: ${{ github.event.client_payload.version || inputs.version }}
+        run: |
+          locked() {
+            python3 -c 'import tomllib; print(next(p["version"] for p in tomllib.load(open("uv.lock", "rb"))["package"] if p["name"] == "cavi-mcp-core"))'
+          }
+          from=$(locked)
+          # A named version the index does not serve yet fails the run instead of keeping the old lock.
+          uv lock --upgrade-package "cavi-mcp-core${VERSION:+==$VERSION}"
+          to=$(locked)
+          if [ "$from" != "$to" ]; then
+            base=$(git rev-parse --short=12 HEAD)
+            echo "branch=bot/pin-core-$to-$base" >> "$GITHUB_OUTPUT"
+            echo "title=chore: pin cavi-mcp-core $to" >> "$GITHUB_OUTPUT"
+            echo "body=- cavi-mcp-core $from -> $to" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.sync.outputs.branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE: ${{ github.event.repository.default_branch }}
+          BRANCH: ${{ steps.sync.outputs.branch }}
+          TITLE: ${{ steps.sync.outputs.title }}
+          BODY: ${{ steps.sync.outputs.body }}
+        run: |
+          git add uv.lock
+          remote_head=$(git ls-remote origin "refs/heads/$BRANCH")
+          if [ -z "$remote_head" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git switch -c "$BRANCH"
+            git commit -q -m "$TITLE"
+            git push -q origin "$BRANCH"
+          else
+            git fetch --no-tags --depth=2 origin "refs/heads/$BRANCH"
+            if [ "$(git rev-parse FETCH_HEAD^)" != "$(git rev-parse HEAD)" ] ||
+               [ "$(git rev-parse FETCH_HEAD^{tree})" != "$(git write-tree)" ]; then
+              echo "::error::$BRANCH differs from the expected dependency pin"
+              exit 1
+            fi
+          fi
+          proposal=$(gh pr list --state open --base "$BASE" --head "$BRANCH" \
+            --json number,isCrossRepository --jq '.[] | select(.isCrossRepository == false) | .number')
+          if [ -z "$proposal" ]; then
+            proposal=$(gh pr create --base "$BASE" --head "$BRANCH" --title "$TITLE" --body "$BODY")
+            echo "$proposal"
+          fi
+          current=${proposal##*/}
+          # PR runs created with the workflow token require approval. Start CI on the pin branch.
+          gh workflow run ci.yml --ref "$BRANCH"
+          superseded=$(gh pr list --state open --base "$BASE" --limit 100 \
+            --json number,headRefName,isCrossRepository,author \
+            --jq '.[] | select(.isCrossRepository == false and .author.login == "github-actions[bot]") | select(.headRefName | startswith("bot/pin-core-")) | .number')
+          for old in $superseded; do
+            if [ "$old" != "$current" ]; then
+              gh pr close "$old" --delete-branch
+            fi
+          done
