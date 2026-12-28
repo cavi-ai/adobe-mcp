@@ -18,6 +18,8 @@ Ask for outcomes in your own words:
 
 Four local servers cover different jobs: Photoshop authoring; Illustrator authoring; Animate timeline authoring and review movies; and Dimension inspection and rendering. Their capabilities differ by application.
 
+[Start with one Photoshop working copy](#first-task-inspect-a-photoshop-working-copy).
+
 ## The Adobe suite
 
 Each larger application has its own package. Install the ones you use.
@@ -75,6 +77,28 @@ Register the servers you need in your MCP client and set the workspace:
 }
 ```
 
+## First task: inspect a Photoshop working copy
+
+Use the `adobe-photoshop` server above with your already running, licensed
+Photoshop. Put a PSD you own at `input.psd` inside the configured workspace and
+create a `copies` directory. Choose a destination that does not exist.
+
+Call these MCP tools in order:
+
+1. `photoshop_status` with `{}`. Check the reported app and version, and make
+   sure `running` is `true`. Start Photoshop manually if needed.
+2. `photoshop_open_copy` with
+   `{"source":"input.psd","destination":"copies/review.psd"}`.
+   Keep the returned `session_id` and document identity.
+3. `photoshop_inspect` with `{"session_id":"<returned-session-id>"}`.
+   Verify the document and layer identities in Photoshop before editing.
+4. `photoshop_close_copy` with the same `session_id` to close the owned
+   document without another save.
+
+The saved copy remains at `copies/review.psd`, and `input.psd` stays unchanged.
+If an operation reports an unknown outcome, inspect Photoshop and the ownership
+journal before another mutation.
+
 ## Configuration
 
 | Variable | Meaning |
@@ -115,6 +139,13 @@ Evaluation configuration is in [evals](evals/).
 
 Product documentation is in [docs/adobe-mcp/source](docs/adobe-mcp/source/). Build and verify it with
 `uv run --locked python -m scripts.docs.build` and `uv run --locked python -m scripts.docs.verify`.
+
+## Help and contributions
+
+Report a reproducible problem in [Issues](https://github.com/cavi-ai/adobe-mcp/issues)
+with the package version, application version, tool, error and expected result.
+Keep document contents, private paths and ownership journals out of public reports.
+For changes, include the relevant development checks below your description.
 
 ## License
 
