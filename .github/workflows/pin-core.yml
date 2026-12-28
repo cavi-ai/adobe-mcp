@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   pin:
+    if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -40,29 +41,50 @@ jobs:
           uv lock --upgrade-package "cavi-mcp-core${VERSION:+==$VERSION}"
           to=$(locked)
           if [ "$from" != "$to" ]; then
-            echo "branch=bot/pin-core-$to" >> "$GITHUB_OUTPUT"
+            base=$(git rev-parse --short=12 HEAD)
+            echo "branch=bot/pin-core-$to-$base" >> "$GITHUB_OUTPUT"
             echo "title=chore: pin cavi-mcp-core $to" >> "$GITHUB_OUTPUT"
             echo "body=- cavi-mcp-core $from -> $to" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.sync.outputs.branch
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE: ${{ github.event.repository.default_branch }}
           BRANCH: ${{ steps.sync.outputs.branch }}
           TITLE: ${{ steps.sync.outputs.title }}
           BODY: ${{ steps.sync.outputs.body }}
         run: |
-          if git ls-remote --exit-code origin "refs/heads/$BRANCH" >/dev/null; then
-            echo "$BRANCH already proposed"; exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$BRANCH"
           git add uv.lock
-          git commit -q -m "$TITLE"
-          git push -q origin "$BRANCH"
-          for old in $(gh pr list --state open --json number,headRefName -q '.[] | select(.headRefName | startswith("bot/pin-core-")) | .number'); do
-            gh pr close "$old" --delete-branch --comment "Superseded by a newer cavi-mcp-core pin."
-          done
-          gh pr create --head "$BRANCH" --title "$TITLE" --body "$BODY"
-          # A pull request opened with the workflow token starts no workflow, so CI is started on its branch.
+          remote_head=$(git ls-remote origin "refs/heads/$BRANCH")
+          if [ -z "$remote_head" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git switch -c "$BRANCH"
+            git commit -q -m "$TITLE"
+            git push -q origin "$BRANCH"
+          else
+            git fetch --no-tags --depth=2 origin "refs/heads/$BRANCH"
+            if [ "$(git rev-parse FETCH_HEAD^)" != "$(git rev-parse HEAD)" ] ||
+               [ "$(git rev-parse FETCH_HEAD^{tree})" != "$(git write-tree)" ]; then
+              echo "::error::$BRANCH differs from the expected dependency pin"
+              exit 1
+            fi
+          fi
+          proposal=$(gh pr list --state open --base "$BASE" --head "$BRANCH" \
+            --json number,isCrossRepository --jq '.[] | select(.isCrossRepository == false) | .number')
+          if [ -z "$proposal" ]; then
+            proposal=$(gh pr create --base "$BASE" --head "$BRANCH" --title "$TITLE" --body "$BODY")
+            echo "$proposal"
+          fi
+          current=${proposal##*/}
+          # PR runs created with the workflow token require approval. Start CI on the pin branch.
           gh workflow run ci.yml --ref "$BRANCH"
+          superseded=$(gh pr list --state open --base "$BASE" --limit 100 \
+            --json number,headRefName,isCrossRepository,author \
+            --jq '.[] | select(.isCrossRepository == false and .author.login == "github-actions[bot]") | select(.headRefName | startswith("bot/pin-core-")) | .number')
+          for old in $superseded; do
+            if [ "$old" != "$current" ]; then
+              gh pr close "$old" --delete-branch
+            fi
+          done
